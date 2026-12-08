@@ -1,0 +1,15 @@
+[
+  {
+    "id": "culto-domingo",
+    "titulo": "Culto de domingo às 19h",
+    "texto": "Traga sua família! Teremos Santa Ceia.",
+    "data": "2026-12-14",
+    "fixado": true
+  },
+  {
+    "id": "cantata-natal",
+    "titulo": "Cantata de Natal",
+    "texto": "Ensaio do coral todas as quintas às 20h. A apresentação será no dia 24, depois do culto.",
+    "data": "2026-12-10"
+  }
+]
