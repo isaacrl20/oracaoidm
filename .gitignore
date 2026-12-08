@@ -19,3 +19,5 @@ frontend/.env
 # Sistema
 .DS_Store
 Thumbs.db
+
+backend/.env.vercel
