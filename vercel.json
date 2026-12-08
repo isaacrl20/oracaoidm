@@ -7,7 +7,7 @@
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }],
   "functions": {
     "api/index.py": {
-      "includeFiles": "{backend/,avisos/}",
+      "includeFiles": "{backend/**,avisos/**}",
       "excludeFiles": "{backend/oracao.db,backend/.env,backend/.secret_key,backend/test_app.py}"
     }
   }
