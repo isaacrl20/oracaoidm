@@ -103,6 +103,10 @@ const tz = () => -new Date().getTimezoneOffset();
 
 export const buscarResumo = () => pedir(`/api/resumo?tz=${tz()}`);
 
+// dashboard só da pessoa logada: periodo 'semana' | 'mes'; deslocamento 0 = atual, 1 = anterior...
+export const buscarDashboard = (periodo, deslocamento = 0) =>
+  pedir(`/api/dashboard?periodo=${periodo}&deslocamento=${deslocamento}&tz=${tz()}`);
+
 // confere a conta no servidor (ex.: se virou administradora) e atualiza o login guardado
 export async function atualizarConta() {
   const usuario = await pedir('/api/eu');

@@ -63,6 +63,37 @@ VALIDADE_CODIGO = 15 * 60  # código de recuperação de senha vale 15 minutos
 INTERVALO_CODIGO = 60  # no máximo 1 código por minuto por conta
 MAX_TENTATIVAS_CODIGO = 5
 MENSAGEM_ESQUECI = "Se esse email tiver conta, enviamos um código."
+MAX_DESLOCAMENTO = 52  # dashboard: até 52 períodos para trás
+
+# nomes em português, sem depender do idioma (locale) do servidor
+DIAS_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]  # começa no domingo
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+         "agosto", "setembro", "outubro", "novembro", "dezembro"]
+MESES_CURTOS = ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.",
+                "ago.", "set.", "out.", "nov.", "dez."]
+
+
+def limites_do_periodo(periodo, hoje, deslocamento):
+    """(primeiro dia, último dia) da semana (domingo a sábado) ou do mês, voltando N períodos."""
+    if periodo == "semana":
+        domingo = hoje - timedelta(days=(hoje.weekday() + 1) % 7 + 7 * deslocamento)
+        return domingo, domingo + timedelta(days=6)
+    indice = hoje.year * 12 + (hoje.month - 1) - deslocamento
+    inicio = date(indice // 12, indice % 12 + 1, 1)
+    proximo = date((indice + 1) // 12, (indice + 1) % 12 + 1, 1)
+    return inicio, proximo - timedelta(days=1)
+
+
+def titulo_do_periodo(periodo, inicio, fim):
+    """Ex.: "6 a 12 de dez. de 2026", "29 de nov. a 5 de dez. de 2026" ou "dezembro de 2026"."""
+    if periodo == "mes":
+        return f"{MESES[inicio.month - 1]} de {inicio.year}"
+    fim_txt = f"{fim.day} de {MESES_CURTOS[fim.month - 1]} de {fim.year}"
+    if inicio.year != fim.year:
+        return f"{inicio.day} de {MESES_CURTOS[inicio.month - 1]} de {inicio.year} a {fim_txt}"
+    if inicio.month != fim.month:
+        return f"{inicio.day} de {MESES_CURTOS[inicio.month - 1]} a {fim_txt}"
+    return f"{inicio.day} a {fim_txt}"
 
 log = logging.getLogger("tempo_de_oracao")
 
@@ -740,6 +771,81 @@ def create_app(db_path=None, secret_key=None, avisos_dir=None):
                 "total_segundos": sum(por_dia.values()),
                 "total_sessoes": total_sessoes,
                 "sequencia_dias": sequencia,
+            }
+        )
+
+    # ---------- dashboard semanal e mensal (só da pessoa logada) ----------
+
+    @app.get("/api/dashboard")
+    @login_obrigatorio
+    def dashboard():
+        periodo = request.args.get("periodo", "semana")
+        if periodo not in ("semana", "mes"):
+            return erro("periodo deve ser 'semana' ou 'mes'")
+        try:
+            deslocamento = int(request.args.get("deslocamento", 0))
+        except ValueError:
+            deslocamento = -1
+        if not 0 <= deslocamento <= MAX_DESLOCAMENTO:
+            return erro(f"deslocamento deve ser um número de 0 a {MAX_DESLOCAMENTO}")
+        fuso = ler_fuso()
+        if fuso is None:
+            return erro("tz deve ser um número de minutos")
+
+        hoje = datetime.now(fuso).date()
+        inicio, fim = limites_do_periodo(periodo, hoje, deslocamento)
+        inicio_anterior, fim_anterior = limites_do_periodo(periodo, hoje, deslocamento + 1)
+
+        # busca só as sessões da pessoa perto dos dois períodos (1 dia de folga por causa do fuso);
+        # o dia de cada sessão é calculado aqui, no fuso da pessoa
+        desde = datetime.combine(inicio_anterior - timedelta(days=1), datetime.min.time(), timezone.utc)
+        ate = datetime.combine(fim + timedelta(days=2), datetime.min.time(), timezone.utc)
+        linhas = get_db().execute(
+            "SELECT inicio, duracao_segundos FROM sessoes WHERE usuario_id = ? AND inicio >= ? AND inicio < ?",
+            (g.usuario["id"], desde.isoformat(), ate.isoformat()),
+        ).fetchall()
+        segundos, sessoes = {}, {}
+        for l in linhas:
+            dia = datetime.fromisoformat(l["inicio"]).astimezone(fuso).date()
+            segundos[dia] = segundos.get(dia, 0) + l["duracao_segundos"]
+            sessoes[dia] = sessoes.get(dia, 0) + 1
+
+        dias = []
+        dia = inicio
+        while dia <= fim:
+            dias.append(
+                {
+                    "data": dia.isoformat(),
+                    "rotulo": DIAS_SEMANA[(dia.weekday() + 1) % 7] if periodo == "semana" else str(dia.day),
+                    "segundos": segundos.get(dia, 0),
+                    "sessoes": sessoes.get(dia, 0),
+                }
+            )
+            dia += timedelta(days=1)
+
+        total = sum(d["segundos"] for d in dias)
+        # média só pelos dias que já passaram (no período atual, até hoje)
+        dias_passados = sum(1 for d in dias if d["data"] <= hoje.isoformat())
+        melhor = max(dias, key=lambda d: d["segundos"])  # empate: o primeiro dia
+        anterior = sum(seg for dia, seg in segundos.items() if inicio_anterior <= dia <= fim_anterior)
+
+        return jsonify(
+            {
+                "periodo": periodo,
+                "deslocamento": deslocamento,
+                "inicio": inicio.isoformat(),
+                "fim": fim.isoformat(),
+                "hoje": hoje.isoformat(),
+                "titulo": titulo_do_periodo(periodo, inicio, fim),
+                "dias": dias,
+                "total_segundos": total,
+                "total_sessoes": sum(d["sessoes"] for d in dias),
+                "dias_com_oracao": sum(1 for d in dias if d["segundos"] > 0),
+                "media_por_dia_segundos": round(total / dias_passados) if dias_passados else 0,
+                "melhor_dia": (
+                    {"data": melhor["data"], "segundos": melhor["segundos"]} if melhor["segundos"] > 0 else None
+                ),
+                "periodo_anterior_segundos": anterior,
             }
         )
 

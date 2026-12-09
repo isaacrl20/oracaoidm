@@ -5,6 +5,7 @@ import { urlCompleta } from './api';
 import { cores } from './cores';
 import { dataCurta } from './formato';
 import { BotaoPequeno } from './PainelLateral';
+import Rodape from './Rodape';
 
 const TEMPO_DESTAQUE = 2500; // ms
 
@@ -81,6 +82,7 @@ export default function GuiaAvisos({ avisos, carregando, erro, onAtualizar, dest
             </View>
           </View>
         ))}
+        <Rodape />
       </ScrollView>
 
       {/* imagem inteira, sobre um fundo escuro */}
@@ -99,7 +101,7 @@ export default function GuiaAvisos({ avisos, carregando, erro, onAtualizar, dest
 }
 
 const estilos = StyleSheet.create({
-  rolagem: { paddingTop: 24, paddingBottom: 48, paddingHorizontal: 20, alignItems: 'center', gap: 12 },
+  rolagem: { flexGrow: 1, paddingTop: 24, paddingBottom: 16, paddingHorizontal: 20, alignItems: 'center', gap: 12 },
   coluna: { width: '100%', maxWidth: 680 },
   topo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 },
   titulo: { color: cores.texto, fontSize: 26, fontWeight: '700' },

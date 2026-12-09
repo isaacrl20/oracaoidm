@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { buscarResumo, excluirSessao, listarSessoes, salvarSessao } from './api';
 import { cores } from './cores';
 import { dataHora, duracaoCurta, relogio } from './formato';
+import Rodape from './Rodape';
 
 const METAS_MIN = [5, 10, 15, 30];
 
@@ -283,6 +284,7 @@ export default function TempoOracao({ onEstado, onSessoesMudaram }) {
           </View>
         ))}
       </View>
+      <Rodape />
     </ScrollView>
   );
 }
@@ -318,7 +320,7 @@ function Cartao({ rotulo, valor }) {
 }
 
 const estilos = StyleSheet.create({
-  rolagem: { paddingTop: 8, paddingBottom: 48, paddingHorizontal: 20, alignItems: 'center' },
+  rolagem: { flexGrow: 1, paddingTop: 8, paddingBottom: 16, paddingHorizontal: 20, alignItems: 'center' },
   coluna: { width: '100%', maxWidth: 560 },
 
   abas: { flexDirection: 'row', backgroundColor: cores.painel, borderRadius: 14, padding: 4 },

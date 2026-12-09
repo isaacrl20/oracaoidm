@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 
 import { cadastrar, entrar } from './api';
 import { cores } from './cores';
+import Rodape from './Rodape';
 import TelaRecuperarSenha from './TelaRecuperarSenha';
 
 // Tela de entrar / criar conta. Chama onEntrou(usuario) quando dá certo
@@ -60,89 +61,92 @@ export default function TelaEntrar({ onEntrou, aviso }) {
 
   return (
     <ScrollView contentContainerStyle={estilos.rolagem} keyboardShouldPersistTaps="handled">
-      <View style={estilos.coluna}>
-        <Text style={estilos.titulo}>Tempo de Oração</Text>
-        <Text style={estilos.subtitulo}>
-          {novo ? 'Crie sua conta para guardar suas orações' : 'Entre para ver suas orações'}
-        </Text>
+      <View style={estilos.centro}>
+        <View style={estilos.coluna}>
+          <Text style={estilos.titulo}>Tempo de Oração</Text>
+          <Text style={estilos.subtitulo}>
+            {novo ? 'Crie sua conta para guardar suas orações' : 'Entre para ver suas orações'}
+          </Text>
 
-        {!!aviso && <Text style={[estilos.mensagem, estilos.aviso]}>{aviso}</Text>}
+          {!!aviso && <Text style={[estilos.mensagem, estilos.aviso]}>{aviso}</Text>}
 
-        <View style={estilos.abas}>
-          {[
-            ['entrar', 'Entrar'],
-            ['cadastrar', 'Criar conta'],
-          ].map(([valor, rotulo]) => (
-            <Pressable
-              key={valor}
-              onPress={() => trocarModo(valor)}
-              style={[estilos.aba, modo === valor && estilos.abaAtiva]}
-            >
-              <Text style={[estilos.abaTexto, modo === valor && estilos.abaTextoAtivo]}>{rotulo}</Text>
-            </Pressable>
-          ))}
-        </View>
+          <View style={estilos.abas}>
+            {[
+              ['entrar', 'Entrar'],
+              ['cadastrar', 'Criar conta'],
+            ].map(([valor, rotulo]) => (
+              <Pressable
+                key={valor}
+                onPress={() => trocarModo(valor)}
+                style={[estilos.aba, modo === valor && estilos.abaAtiva]}
+              >
+                <Text style={[estilos.abaTexto, modo === valor && estilos.abaTextoAtivo]}>{rotulo}</Text>
+              </Pressable>
+            ))}
+          </View>
 
-        <TextInput
-          value={email}
-          onChangeText={setEmail}
-          placeholder="Seu email"
-          placeholderTextColor="#7F8AAB"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          autoComplete="email"
-          style={estilos.campo}
-        />
-        <TextInput
-          value={senha}
-          onChangeText={setSenha}
-          placeholder={novo ? 'Crie uma senha (mínimo 6 caracteres)' : 'Sua senha'}
-          placeholderTextColor="#7F8AAB"
-          secureTextEntry
-          autoComplete={novo ? 'new-password' : 'current-password'}
-          onSubmitEditing={novo ? undefined : enviar}
-          style={estilos.campo}
-        />
-        {novo && (
           <TextInput
-            value={confirmacao}
-            onChangeText={setConfirmacao}
-            placeholder="Repita a senha"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="Seu email"
             placeholderTextColor="#7F8AAB"
-            secureTextEntry
-            autoComplete="new-password"
-            onSubmitEditing={enviar}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            autoComplete="email"
             style={estilos.campo}
           />
-        )}
-
-        <Pressable
-          onPress={enviar}
-          disabled={enviando}
-          style={({ pressed }) => [estilos.botao, pressed && { opacity: 0.8 }]}
-        >
-          {enviando ? (
-            <ActivityIndicator color={cores.fundo} />
-          ) : (
-            <Text style={estilos.botaoTexto}>{novo ? 'Criar conta' : 'Entrar'}</Text>
+          <TextInput
+            value={senha}
+            onChangeText={setSenha}
+            placeholder={novo ? 'Crie uma senha (mínimo 6 caracteres)' : 'Sua senha'}
+            placeholderTextColor="#7F8AAB"
+            secureTextEntry
+            autoComplete={novo ? 'new-password' : 'current-password'}
+            onSubmitEditing={novo ? undefined : enviar}
+            style={estilos.campo}
+          />
+          {novo && (
+            <TextInput
+              value={confirmacao}
+              onChangeText={setConfirmacao}
+              placeholder="Repita a senha"
+              placeholderTextColor="#7F8AAB"
+              secureTextEntry
+              autoComplete="new-password"
+              onSubmitEditing={enviar}
+              style={estilos.campo}
+            />
           )}
-        </Pressable>
 
-        {!novo && (
           <Pressable
-            onPress={() => {
-              setSenha('');
-              trocarModo('recuperar');
-            }}
-            style={estilos.linkCaixa}
+            onPress={enviar}
+            disabled={enviando}
+            style={({ pressed }) => [estilos.botao, pressed && { opacity: 0.8 }]}
           >
-            <Text style={estilos.link}>Esqueci minha senha</Text>
+            {enviando ? (
+              <ActivityIndicator color={cores.fundo} />
+            ) : (
+              <Text style={estilos.botaoTexto}>{novo ? 'Criar conta' : 'Entrar'}</Text>
+            )}
           </Pressable>
-        )}
 
-        {!!erro && <Text style={[estilos.mensagem, estilos.erro]}>{erro}</Text>}
+          {!novo && (
+            <Pressable
+              onPress={() => {
+                setSenha('');
+                trocarModo('recuperar');
+              }}
+              style={estilos.linkCaixa}
+            >
+              <Text style={estilos.link}>Esqueci minha senha</Text>
+            </Pressable>
+          )}
+
+          {!!erro && <Text style={[estilos.mensagem, estilos.erro]}>{erro}</Text>}
+        </View>
       </View>
+      <Rodape />
     </ScrollView>
   );
 }
@@ -152,7 +156,8 @@ function primeiraMaiuscula(t) {
 }
 
 const estilos = StyleSheet.create({
-  rolagem: { flexGrow: 1, justifyContent: 'center', paddingVertical: 48, paddingHorizontal: 20, alignItems: 'center' },
+  rolagem: { flexGrow: 1, paddingTop: 48, paddingBottom: 16, paddingHorizontal: 20, alignItems: 'center' },
+  centro: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
   coluna: { width: '100%', maxWidth: 420 },
   titulo: { color: cores.texto, fontSize: 32, fontWeight: '700', textAlign: 'center' },
   subtitulo: { color: cores.suave, fontSize: 15, textAlign: 'center', marginTop: 6, marginBottom: 24 },

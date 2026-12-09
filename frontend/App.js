@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { atualizarConta, carregarLogin, listarAvisos, quandoLoginExpirar, sair } from './src/api';
 import { cores } from './src/cores';
+import Dashboard from './src/Dashboard';
 import GuiaAvisos from './src/GuiaAvisos';
 import PainelLateral from './src/PainelLateral';
 import PedidosOracao from './src/PedidosOracao';
@@ -11,7 +21,7 @@ import TelaEntrar from './src/TelaEntrar';
 import TempoOracao from './src/TempoOracao';
 
 const LARGURA_PAINEL = 960; // a partir desta largura, a barra lateral fica fixa à esquerda
-const FUNDO_GUIAS = '#0E1630'; // barra de guias, um tom mais escuro que o conteúdo
+const FUNDO_GUIAS = '#0000'; // barra de guias, um tom mais escuro que o conteúdo
 
 // Decide qual tela mostrar: entrar/criar conta, ou o app da pessoa logada.
 export default function App() {
@@ -65,10 +75,10 @@ function TelaPrincipal({ usuario, onSair }) {
   const { width } = useWindowDimensions();
   const largo = width >= LARGURA_PAINEL; // PC: barra lateral | celular: guia "Metas"
 
-  const [guia, setGuia] = useState('oracao'); // 'avisos' | 'oracao' | 'metas'
+  const [guia, setGuia] = useState('oracao'); // 'avisos' | 'oracao' | 'progresso' | 'metas'
   const guiaAtiva = largo && guia === 'metas' ? 'oracao' : guia; // no PC as metas ficam na lateral
   const [estadoCronometro, setEstadoCronometro] = useState('parado');
-  const [versaoMetas, setVersaoMetas] = useState(0); // muda ao salvar/excluir sessão
+  const [versaoMetas, setVersaoMetas] = useState(0); // muda ao salvar/excluir sessão (metas e progresso)
   const [destaque, setDestaque] = useState(null); // { id, vez }: aviso aberto pela lateral
 
   // ---------- avisos (compartilhados entre a lateral e a guia Avisos; vêm da pasta avisos/) ----------
@@ -108,6 +118,7 @@ function TelaPrincipal({ usuario, onSair }) {
   const guias = [
     ['avisos', '📢 Avisos'],
     ['oracao', '🙏 Oração'],
+    ['progresso', '📊 Meu progresso'],
     ...(largo ? [] : [['metas', '🎯 Metas']]),
   ];
 
@@ -126,7 +137,13 @@ function TelaPrincipal({ usuario, onSair }) {
     <View style={{ flex: 1 }}>
       {/* barra de guias */}
       <View style={estilos.barraGuias}>
-        <View style={estilos.guias}>
+        {/* no celular as guias rolam para o lado, para caberem junto com o email e o Sair */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={largo ? estilos.guiasFixas : estilos.guiasRolagem}
+          contentContainerStyle={estilos.guias}
+        >
           {guias.map(([valor, rotulo]) => {
             const ativa = guiaAtiva === valor;
             return (
@@ -151,8 +168,8 @@ function TelaPrincipal({ usuario, onSair }) {
               </Pressable>
             );
           })}
-        </View>
-        <View style={estilos.conta}>
+        </ScrollView>
+        <View style={[estilos.conta, !largo && estilos.contaCompacta]}>
           <Text style={estilos.contaEmail} numberOfLines={1}>
             {usuario.email}
             {usuario.admin ? ' (admin)' : ''}
@@ -178,6 +195,9 @@ function TelaPrincipal({ usuario, onSair }) {
           </View>
           <View style={mostrar('oracao')}>
             <GuiaOracao onEstado={setEstadoCronometro} onSessoesMudaram={sessoesMudaram} />
+          </View>
+          <View style={mostrar('progresso')}>
+            <Dashboard ativo={guiaAtiva === 'progresso'} versao={versaoMetas} />
           </View>
           {!largo && <View style={mostrar('metas')}>{painel}</View>}
         </View>
@@ -229,7 +249,9 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 8,
     gap: 8,
   },
-  guias: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, flexShrink: 0 },
+  guias: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  guiasFixas: { flexGrow: 0, flexShrink: 0 },
+  guiasRolagem: { flexGrow: 0, flexShrink: 1 },
   guia: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -243,7 +265,7 @@ const estilos = StyleSheet.create({
   },
   guiaCompacta: { paddingHorizontal: 9, minWidth: 0, gap: 4 },
   guiaAtiva: { backgroundColor: cores.fundo },
-  guiaHover: { backgroundColor: '#18213F' },
+  guiaHover: { backgroundColor: '#0000' },
   guiaTexto: { color: cores.suave, fontSize: 14, fontWeight: '600' },
   guiaTextoAtivo: { color: cores.texto },
   selo: { backgroundColor: cores.ouro, borderRadius: 9, minWidth: 18, paddingHorizontal: 5, alignItems: 'center' },
@@ -260,12 +282,13 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 8,
     minWidth: 0,
   },
+  contaCompacta: { flex: 0, flexShrink: 0, maxWidth: '40%', gap: 8, paddingHorizontal: 4 },
   contaEmail: { color: cores.suave, fontSize: 13, flexShrink: 1 },
   contaSair: { color: cores.ouro, fontSize: 14, fontWeight: '600' },
   desativado: { opacity: 0.45 },
 
   corpo: { flex: 1, flexDirection: 'row' },
-  lateral: { width: 320, borderRightWidth: 1, borderRightColor: cores.borda, backgroundColor: '#1A2647' },
+  lateral: { width: 320, borderRightWidth: 1, borderRightColor: cores.borda, backgroundColor: '#0000' },
   guiaConteudo: { flex: 1 },
   escondido: { display: 'none' },
 

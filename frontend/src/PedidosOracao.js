@@ -5,6 +5,7 @@ import { criarPedido, excluirPedido, listarPedidos, orarPeloPedido } from './api
 import { cores } from './cores';
 import { dataHora } from './formato';
 import { BotaoPequeno } from './PainelLateral';
+import Rodape from './Rodape';
 
 const MAX_PEDIDO = 500;
 
@@ -184,12 +185,13 @@ export default function PedidosOracao() {
           </View>
         ))}
       </View>
+      <Rodape />
     </ScrollView>
   );
 }
 
 const estilos = StyleSheet.create({
-  rolagem: { paddingTop: 8, paddingBottom: 48, paddingHorizontal: 20, alignItems: 'center' },
+  rolagem: { flexGrow: 1, paddingTop: 8, paddingBottom: 16, paddingHorizontal: 20, alignItems: 'center' },
   coluna: { width: '100%', maxWidth: 560, gap: 10 },
 
   cartao: {

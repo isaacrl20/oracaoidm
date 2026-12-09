@@ -2,7 +2,7 @@ import base64
 import json
 import re
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -848,7 +848,9 @@ def test_todo_sql_do_app_funciona_no_estilo_postgres(anonimo, codigos, monkeypat
     sid = ana.post("/api/sessoes", json={"duracao_segundos": 60}).get_json()["id"]
     ana.get("/api/sessoes")
     ana.get("/api/resumo?tz=-180")
-    mid = ana.post("/api/metas?tz=0", json={"titulo": "M", "minutos": 5, "periodo": "dia"}).get_json()["id"]
+    ana.get("/api/dashboard?periodo=semana&tz=-180")
+    ana.get("/api/dashboard?periodo=mes&deslocamento=2&tz=-180")
+    mid =ana.post("/api/metas?tz=0", json={"titulo": "M", "minutos": 5, "periodo": "dia"}).get_json()["id"]
     ana.put(f"/api/metas/{mid}?tz=0", json={"titulo": "N"})
     ana.get("/api/metas?tz=0")
     ana.delete(f"/api/metas/{mid}")
@@ -894,3 +896,146 @@ def test_database_url_escolhe_postgres(monkeypatch):
     assert modulo_app.url_do_postgres() == "postgresql://u:s@exemplo/db"
     monkeypatch.setenv("DATABASE_URL", "postgresql://outro/db")
     assert modulo_app.url_do_postgres() == "postgresql://outro/db"
+
+
+# ---------- dashboard semanal e mensal ----------
+
+
+def domingo_da_semana(dia):
+    return dia - timedelta(days=(dia.weekday() + 1) % 7)
+
+
+def as_utc(dia, hora=12, minuto=0, tz_min=0):
+    """ISO em UTC para 'dia às hora:minuto' no fuso tz_min (minutos em relação a UTC)."""
+    local = datetime(dia.year, dia.month, dia.day, hora, minuto, tzinfo=timezone(timedelta(minutes=tz_min)))
+    return local.astimezone(timezone.utc).isoformat()
+
+
+def painel(cliente, periodo="semana", deslocamento=0, tz=0):
+    r = cliente.get(f"/api/dashboard?periodo={periodo}&deslocamento={deslocamento}&tz={tz}")
+    assert r.status_code == 200, r.get_json()
+    return r.get_json()
+
+
+@pytest.mark.parametrize(
+    "periodo, hoje, deslocamento, inicio, fim, titulo",
+    [
+        ("semana", date(2026, 12, 9), 0, date(2026, 12, 6), date(2026, 12, 12), "6 a 12 de dez. de 2026"),
+        ("semana", date(2026, 12, 6), 0, date(2026, 12, 6), date(2026, 12, 12), "6 a 12 de dez. de 2026"),
+        ("semana", date(2026, 12, 12), 1, date(2026, 11, 29), date(2026, 12, 5), "29 de nov. a 5 de dez. de 2026"),
+        ("semana", date(2027, 1, 2), 0, date(2026, 12, 27), date(2027, 1, 2), "27 de dez. de 2026 a 2 de jan. de 2027"),
+        ("mes", date(2026, 12, 9), 0, date(2026, 12, 1), date(2026, 12, 31), "dezembro de 2026"),
+        ("mes", date(2026, 3, 31), 1, date(2026, 2, 1), date(2026, 2, 28), "fevereiro de 2026"),
+        ("mes", date(2026, 1, 15), 1, date(2025, 12, 1), date(2025, 12, 31), "dezembro de 2025"),
+        ("mes", date(2026, 12, 9), 12, date(2025, 12, 1), date(2025, 12, 31), "dezembro de 2025"),
+        ("mes", date(2028, 3, 1), 1, date(2028, 2, 1), date(2028, 2, 29), "fevereiro de 2028"),
+    ],
+)
+def test_limites_e_titulo_do_periodo(periodo, hoje, deslocamento, inicio, fim, titulo):
+    assert modulo_app.limites_do_periodo(periodo, hoje, deslocamento) == (inicio, fim)
+    assert modulo_app.titulo_do_periodo(periodo, inicio, fim) == titulo
+
+
+def test_dashboard_semana_com_dias_sem_oracao(client):
+    hoje = datetime.now(timezone.utc).date()
+    client.post("/api/sessoes", json={"duracao_segundos": 600, "inicio": as_utc(hoje, 0, 5)})
+    client.post("/api/sessoes", json={"duracao_segundos": 300, "inicio": as_utc(hoje, 0, 10)})
+    d = painel(client)
+    domingo = domingo_da_semana(hoje)
+    assert d["periodo"] == "semana"
+    assert d["inicio"] == domingo.isoformat() and d["fim"] == (domingo + timedelta(days=6)).isoformat()
+    assert [x["rotulo"] for x in d["dias"]] == ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
+    assert [x["data"] for x in d["dias"]] == [(domingo + timedelta(days=i)).isoformat() for i in range(7)]
+    por_data = {x["data"]: x for x in d["dias"]}
+    assert por_data[hoje.isoformat()] == {"data": hoje.isoformat(), "rotulo": por_data[hoje.isoformat()]["rotulo"],
+                                          "segundos": 900, "sessoes": 2}
+    assert all(x["segundos"] == 0 and x["sessoes"] == 0 for x in d["dias"] if x["data"] != hoje.isoformat())
+    assert d["total_segundos"] == 900 and d["total_sessoes"] == 2 and d["dias_com_oracao"] == 1
+    dias_passados = (hoje - domingo).days + 1
+    assert d["media_por_dia_segundos"] == round(900 / dias_passados)
+    assert d["melhor_dia"] == {"data": hoje.isoformat(), "segundos": 900}
+    assert d["periodo_anterior_segundos"] == 0
+
+
+def test_dashboard_vazio(client):
+    d = painel(client)
+    assert d["total_segundos"] == 0 and d["dias_com_oracao"] == 0
+    assert d["melhor_dia"] is None and d["media_por_dia_segundos"] == 0
+
+
+def test_dashboard_mes(client):
+    hoje = datetime.now(timezone.utc).date()
+    client.post("/api/sessoes", json={"duracao_segundos": 1200, "inicio": as_utc(hoje, 0, 5)})
+    d = painel(client, "mes")
+    primeiro = hoje.replace(day=1)
+    ultimo = (primeiro + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    assert d["inicio"] == primeiro.isoformat() and d["fim"] == ultimo.isoformat()
+    assert len(d["dias"]) == ultimo.day
+    assert [x["rotulo"] for x in d["dias"]] == [str(i) for i in range(1, ultimo.day + 1)]
+    assert d["dias"][hoje.day - 1]["segundos"] == 1200
+    meses = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+             "agosto", "setembro", "outubro", "novembro", "dezembro"]
+    assert d["titulo"] == f"{meses[hoje.month - 1]} de {hoje.year}"
+    assert d["media_por_dia_segundos"] == round(1200 / hoje.day)
+    # mês passado: todos os dias já passaram, então a média usa o mês inteiro
+    anterior = painel(client, "mes", 1)
+    assert anterior["total_segundos"] == 0 and anterior["fim"] < d["inicio"]
+
+
+def test_dashboard_periodo_anterior_e_comparacao(client):
+    hoje = datetime.now(timezone.utc).date()
+    semana_passada = hoje - timedelta(days=7)
+    client.post("/api/sessoes", json={"duracao_segundos": 1200, "inicio": as_utc(semana_passada, 0, 5)})
+    client.post("/api/sessoes", json={"duracao_segundos": 600, "inicio": as_utc(hoje, 0, 5)})
+    client.post("/api/sessoes", json={"duracao_segundos": 999, "inicio": as_utc(hoje - timedelta(days=14), 0, 5)})
+
+    atual = painel(client, deslocamento=0)
+    assert atual["total_segundos"] == 600 and atual["periodo_anterior_segundos"] == 1200
+
+    passada = painel(client, deslocamento=1)
+    assert passada["inicio"] == (domingo_da_semana(hoje) - timedelta(days=7)).isoformat()
+    assert passada["total_segundos"] == 1200 and passada["periodo_anterior_segundos"] == 999
+    assert passada["melhor_dia"] == {"data": semana_passada.isoformat(), "segundos": 1200}
+    # semana inteira já passou: média por 7 dias
+    assert passada["media_por_dia_segundos"] == round(1200 / 7)
+
+
+def test_dashboard_usa_o_fuso(client):
+    # quarta-feira da semana passada, às 23h30 em Teresina (UTC-3) = quinta às 02h30 em UTC
+    teresina = timezone(timedelta(hours=-3))
+    quarta = domingo_da_semana(datetime.now(teresina).date()) - timedelta(days=4)
+    inicio = as_utc(quarta, 23, 30, tz_min=-180)
+    assert inicio.startswith((quarta + timedelta(days=1)).isoformat() + "T02:30")
+    client.post("/api/sessoes", json={"duracao_segundos": 300, "inicio": inicio})
+
+    d = painel(client, deslocamento=1, tz=-180)
+    por_data = {x["data"]: x for x in d["dias"]}
+    assert por_data[quarta.isoformat()]["segundos"] == 300 and por_data[quarta.isoformat()]["rotulo"] == "Qua"
+
+    # em UTC, a mesma sessão cai na quinta
+    quinta = quarta + timedelta(days=1)
+    deslocamento = (domingo_da_semana(datetime.now(timezone.utc).date()) - domingo_da_semana(quinta)).days // 7
+    em_utc = {x["data"]: x for x in painel(client, deslocamento=deslocamento, tz=0)["dias"]}
+    assert em_utc[quinta.isoformat()]["segundos"] == 300 and em_utc[quinta.isoformat()]["rotulo"] == "Qui"
+
+
+def test_dashboard_so_mostra_as_proprias_sessoes(anonimo):
+    admin = cadastrar(anonimo, "pastor@b.com")
+    ana = cadastrar(anonimo, "ana@b.com")
+    ana.post("/api/sessoes", json={"duracao_segundos": 600})
+    admin.post("/api/sessoes", json={"duracao_segundos": 60})
+    assert painel(ana)["total_segundos"] == 600
+    assert painel(admin)["total_segundos"] == 60  # nem o administrador vê o tempo dos outros
+    assert painel(cadastrar(anonimo, "bia@b.com"), "mes")["total_segundos"] == 0
+
+
+@pytest.mark.parametrize(
+    "consulta",
+    ["periodo=ano", "deslocamento=-1", "deslocamento=53", "deslocamento=abc", "tz=xyz"],
+)
+def test_dashboard_parametros_invalidos(client, consulta):
+    assert client.get(f"/api/dashboard?{consulta}").status_code == 400
+
+
+def test_dashboard_exige_login(anonimo):
+    assert anonimo.get("/api/dashboard").status_code == 401

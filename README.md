@@ -27,7 +27,16 @@ Roda no navegador (site) e também no celular, com o mesmo código.
       - Pausar, continuar, zerar e **concluir e salvar** a sessão, com uma intenção opcional.
       - **Sua constância:** tempo de hoje, dos últimos 7 dias, total e **sequência de dias seguidos**.
       - **Histórico** das sessões, com exclusão em dois toques.
+  - **📊 Meu progresso:** o **seu** tempo de oração por **semana** (domingo a sábado) ou por **mês**,
+    com as setas **‹ ›** para ver os períodos anteriores. Mostra o total, a média por dia, os dias
+    com oração (ex.: "4 de 7"), o melhor dia, a comparação com o período anterior
+    ("▲ 20 min a mais que a semana passada") e um gráfico de barras por dia (toque numa barra para
+    ver o tempo daquele dia; o dia de hoje fica destacado). **Cada pessoa vê só o próprio tempo**,
+    nem o administrador vê o dos outros. Atualiza sozinho quando você salva ou exclui uma oração.
   - As guias continuam "abertas" por trás: o cronômetro **não para** quando você troca de guia.
+    No celular, a faixa de guias rola para o lado.
+- **Rodapé com os créditos** no fim de cada página (aparece quando você rola até o final):
+  "Tempo de Oração · © ano" e "Criado por Isaac Rodrigues Loureiro · izaccode". O ano muda sozinho.
 - **Barra lateral à esquerda** (telas com 960 px ou mais) com:
   - **Avisos da igreja:** lista curta, com miniatura da imagem. Clicando num aviso, abre a guia Avisos já rolada até ele,
     com o aviso destacado por alguns segundos.
@@ -62,6 +71,8 @@ oracao/
         ├── GuiaAvisos.js     guia Avisos (lista completa, só leitura)
         ├── PedidosOracao.js  mural de pedidos de oração
         ├── TempoOracao.js    cronômetro, constância e histórico
+        ├── Dashboard.js      guia Meu progresso (semana/mês, gráfico de barras)
+        ├── Rodape.js         créditos no fim de cada página
         ├── PainelLateral.js  barra lateral: avisos (resumo) e metas de oração
         ├── cores.js          cores do app
         └── formato.js        formatação de tempo e data
@@ -244,6 +255,7 @@ Sem `SECRET_KEY` ou sem `DATABASE_URL`, a API não sobe e o log da Vercel diz qu
 | POST | `/api/sessoes` | sim | Salva uma sessão |
 | DELETE | `/api/sessoes/<id>` | sim | Exclui uma sessão sua |
 | GET | `/api/resumo?tz=-180` | sim | Hoje, 7 dias, total e sequência (tz = fuso em minutos) |
+| GET | `/api/dashboard?periodo=semana&deslocamento=0&tz=-180` | sim | Seu tempo por dia na semana (domingo a sábado) ou no mês (`periodo=mes`). `deslocamento` 0 = período atual, 1 = anterior… (até 52) |
 | GET | `/api/avisos` | sim | Lista os avisos de `avisos/avisos.json` (fixados primeiro, depois a data mais nova) |
 | GET | `/api/avisos/imagens/<arquivo>` | não | Imagem de um aviso (jpg, jpeg, png, webp ou gif) |
 | GET | `/api/metas?tz=-180` | sim | Lista suas metas com o progresso |
@@ -254,6 +266,29 @@ Sem `SECRET_KEY` ou sem `DATABASE_URL`, a API não sobe e o log da Vercel diz qu
 | POST | `/api/pedidos` | sim | Publica pedido: `{"texto": "...", "anonimo": false}` (texto até 500 caracteres) |
 | POST | `/api/pedidos/<id>/orar` | sim | Liga/desliga o seu "Estou orando" e devolve o pedido atualizado |
 | DELETE | `/api/pedidos/<id>` | sim | Apaga o pedido (só quem publicou ou um admin) |
+
+Exemplo de resposta do `/api/dashboard` (um item em `dias` para cada dia do período, inclusive os
+dias sem oração; a média divide o total pelos dias que já passaram):
+
+```json
+{
+  "periodo": "semana",
+  "deslocamento": 0,
+  "inicio": "2026-12-06",
+  "fim": "2026-12-12",
+  "hoje": "2026-12-09",
+  "titulo": "6 a 12 de dez. de 2026",
+  "dias": [{"data": "2026-12-06", "rotulo": "Dom", "segundos": 600, "sessoes": 1}],
+  "total_segundos": 600,
+  "total_sessoes": 1,
+  "dias_com_oracao": 1,
+  "media_por_dia_segundos": 150,
+  "melhor_dia": {"data": "2026-12-06", "segundos": 600},
+  "periodo_anterior_segundos": 1200
+}
+```
+
+No mês, o `rotulo` é o número do dia ("1", "2"…) e o título é como "dezembro de 2026".
 
 Cada pedido vem assim (o email de quem publicou nunca é enviado):
 
@@ -294,7 +329,9 @@ Os testes cobrem também avisos (lidos do JSON, ordem, itens inválidos ignorado
 imagens servidas sem sair da pasta), metas (progresso por dia,
 semana e mês; cada pessoa só vê as suas), pedidos de oração (anônimo não revela o email,
 "Estou orando" liga e desliga, outra pessoa não apaga, admin apaga) e o login: cadastro, senha errada, email repetido, rotas sem token
-e a garantia de que cada pessoa só vê e apaga as próprias sessões. A recuperação de senha é testada
+e a garantia de que cada pessoa só vê e apaga as próprias sessões. O dashboard é testado com dias sem
+oração, mês, períodos anteriores, comparação, fuso (23h30 em Teresina conta no dia certo) e
+isolamento entre pessoas. A recuperação de senha é testada
 sem enviar email de verdade (fluxo completo, token antigo recusado, email inexistente, código errado,
 expirado, usado duas vezes, 5 tentativas e limite de 1 código por minuto).
 
@@ -308,6 +345,5 @@ expirado, usado duas vezes, 5 tentativas e limite de 1 código por minuto).
 - **Confirmar o email** no cadastro, com um link enviado para a pessoa.
 - Limitar tentativas de login seguidas, para dificultar quem tenta adivinhar senhas.
 - Entrar com Google.
-- Gráfico dos minutos por dia da semana.
 - Lembrete diário com notificação (`expo-notifications`).
 - Manter a tela acesa durante a oração (`expo-keep-awake`).
